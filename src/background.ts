@@ -1,6 +1,11 @@
-import Pbf from "pbf";
-import { yaticker } from "./yaticker";
 import browser from "webextension-polyfill";
+
+import {
+	DEFAULT_SETTINGS,
+	ensureSettings,
+	getSettings,
+} from "./settings";
+import { fetchQuote } from "./yahoo";
 
 import rocket0deg16px from "./icons/rocket-0deg-16px.png";
 import rocket0deg32px from "./icons/rocket-0deg-32px.png";
@@ -46,16 +51,26 @@ const colors = {
 	blueGray600: "#546E7A",
 };
 
-const browserAction = browser.action ?? browser.browserAction;
+const ALARM_NAME = "gme-price-poll";
+// Chrome 120+ accepts 30 seconds. Older versions clamp it to one minute.
+const MIN_ALARM_MINUTES = 0.5;
+const MIN_REFRESH_GAP_MS = 2000;
 
-const isFirefox = browser.runtime
-	.getManifest()
-	.icons?.["16"].startsWith("moz-extension://");
+const chromeGlobal = (globalThis as { chrome?: { action?: typeof browser.browserAction } })
+	.chrome;
+// webextension-polyfill 0.10 does not wrap chrome.action yet, so fall back to
+// the raw chrome.action API in Chrome MV3.
+const browserAction =
+	browser.action ?? browser.browserAction ?? chromeGlobal?.action;
 
-// doesn't exist anymore
-// browserAction.setBadgeTextColor({
-// 	color: "#fff",
-// });
+const isFirefox = (() => {
+	try {
+		const icon = browser.runtime.getManifest().icons?.["16"];
+		return typeof icon === "string" && icon.startsWith("moz-extension://");
+	} catch {
+		return false;
+	}
+})();
 
 let lastText = "";
 const setText = (text: string) => {
@@ -82,104 +97,236 @@ const setIconUp = (up: boolean) => {
 
 	// looks better flipped in firefox
 	const deg = isFirefox ? (up ? 270 : 90) : up ? 0 : 180;
-	// const path = "../icons/rocket-" + deg + "deg-";
 
 	browserAction.setIcon({
-		// path: {
-		// 	"16": path + "16px.png",
-		// 	"32": path + "32px.png",
-		// 	"320": path + "320px.png",
-		// },
 		path: rocketIcons[deg],
 	});
+};
+
+let lastTitle = "";
+const setTitle = (title: string) => {
+	if (lastTitle == title) return;
+	lastTitle = title;
+	browserAction.setTitle({ title });
 };
 
 const makeLoading = () => {
 	setText("...");
 	setColor(colors.blueGray600);
 	setIconUp(true);
+	setTitle("GME to the moon: Preis wird geladen …");
 };
 
 const formatNumber = (n: number) => {
-	// return new Intl.NumberFormat("en-US", {
-	// 	style: "currency",
-	// 	currency: "USD",
-	// })
-	// 	.format(n)
-	// 	.replace(/^\$/, "");
-	// return n.toFixed(2);
 	return String(Math.floor(n));
 };
 
-let lastPrice = 0;
-const setPrice = (price: number) => {
-	const tendieManComing = price >= lastPrice;
-	lastPrice = price;
+interface PersistedState {
+	lastPrice: number | null;
+	lastSymbol: string;
+	lastTrendUp: boolean;
+	lastCurrency: string;
+	lastUpdated: number | null;
+}
 
-	setText(formatNumber(price));
-	setColor(tendieManComing ? colors.green800 : colors.red700);
-	setIconUp(tendieManComing);
+let lastPrice: number | null = null;
+let lastSymbol: string = DEFAULT_SETTINGS.symbol;
+let lastTrendUp = true;
+let lastCurrency = "USD";
+let lastUpdated: number | null = null;
+
+let stateLoaded = false;
+const loadState = async () => {
+	if (stateLoaded) return;
+	stateLoaded = true;
+
+	try {
+		const stored = (await browser.storage.local.get({
+			lastPrice: null,
+			lastSymbol: DEFAULT_SETTINGS.symbol,
+			lastTrendUp: true,
+			lastCurrency: "USD",
+			lastUpdated: null,
+		})) as PersistedState;
+
+		lastPrice =
+			typeof stored.lastPrice === "number" && Number.isFinite(stored.lastPrice)
+				? stored.lastPrice
+				: null;
+		lastSymbol =
+			typeof stored.lastSymbol === "string"
+				? stored.lastSymbol
+				: DEFAULT_SETTINGS.symbol;
+		lastTrendUp = stored.lastTrendUp !== false;
+		lastCurrency =
+			typeof stored.lastCurrency === "string" ? stored.lastCurrency : "USD";
+		lastUpdated =
+			typeof stored.lastUpdated === "number" ? stored.lastUpdated : null;
+	} catch (error) {
+		console.error("Could not restore the last known price", error);
+	}
 };
 
-const updateWithCurrentPrice = async () => {
-	const req = await fetch("https://finance.yahoo.com/quote/GME/");
-	const html = await req.text();
+const priceTitle = (price: number, symbol: string, currency: string) => {
+	const time =
+		lastUpdated == null
+			? ""
+			: ` (${new Date(lastUpdated).toLocaleTimeString()})`;
+	return `${symbol}: ${price.toFixed(2)} ${currency}${time}`;
+};
 
-	/*
-	const matches = html.match(/root\.App\.main = ({[^]+?});\n/i);
-	if (matches == null) return;
-	if (matches.length < 2) return;
+const renderPrice = () => {
+	if (lastPrice == null) {
+		makeLoading();
+		return;
+	}
 
-	const data = JSON.parse(matches[1]);
-	const GME =
-		data?.context?.dispatcher?.stores?.StreamDataStore?.quoteData?.GME;
-	if (GME == null) return;
+	setText(formatNumber(lastPrice));
+	setColor(lastTrendUp ? colors.green800 : colors.red700);
+	setIconUp(lastTrendUp);
+	setTitle(priceTitle(lastPrice, lastSymbol, lastCurrency));
+};
 
-	const price = GME?.regularMarketPrice?.raw;
-	if (price == null) return;
-	*/
+const persistState = async () => {
+	try {
+		await browser.storage.local.set({
+			lastPrice,
+			lastSymbol,
+			lastTrendUp,
+			lastCurrency,
+			lastUpdated,
+			lastError: null,
+		});
+	} catch (error) {
+		console.error("Could not persist the last known price", error);
+	}
+};
 
-	const matches = html.match(
-		/<fin-streamer[^]+?data-symbol=["']GME["'][^]+?>([^]+?)<\/fin-streamer>/i,
+let fetching = false;
+let refreshQueued = false;
+let lastRefreshStarted = 0;
+
+const refresh = async (force = false): Promise<void> => {
+	if (fetching) {
+		refreshQueued = true;
+		return;
+	}
+
+	// onInstalled and a storage change can both fire on the first start
+	if (!force && Date.now() - lastRefreshStarted < MIN_REFRESH_GAP_MS) {
+		return;
+	}
+
+	fetching = true;
+	lastRefreshStarted = Date.now();
+	let symbol = lastSymbol;
+
+	try {
+		await loadState();
+		const settings = await getSettings();
+		symbol = settings.symbol;
+
+		const quote = await fetchQuote(settings.symbol);
+		const symbolChanged = quote.symbol !== lastSymbol;
+		const trendUp = symbolChanged || lastPrice == null || quote.price >= lastPrice;
+
+		lastPrice = quote.price;
+		lastSymbol = quote.symbol;
+		lastTrendUp = trendUp;
+		lastCurrency = quote.currency ?? lastCurrency;
+		lastUpdated = Date.now();
+
+		renderPrice();
+		await persistState();
+	} catch (error) {
+		const message = error instanceof Error ? error.message : String(error);
+		console.error("Could not update the price", error);
+
+		setText("?");
+		setColor(colors.blueGray600);
+		const known =
+			lastPrice == null
+				? ""
+				: ` Letzter bekannter Preis: ${lastPrice.toFixed(2)} ${lastCurrency}.`;
+		setTitle(`${symbol}: Preis konnte nicht geladen werden.${known}`);
+
+		try {
+			await browser.storage.local.set({
+				lastError: message,
+				lastErrorAt: Date.now(),
+			});
+		} catch {
+			// storage is best effort; the badge already shows the error
+		}
+	} finally {
+		fetching = false;
+		if (refreshQueued) {
+			refreshQueued = false;
+			// A settings change arrived while fetching: fetch again right away.
+			void refresh(true);
+		}
+	}
+};
+
+const scheduleAlarm = async (intervalSeconds: number) => {
+	const periodInMinutes = Math.max(
+		intervalSeconds / 60,
+		MIN_ALARM_MINUTES
 	);
-	if (matches == null) return;
-	if (matches.length < 2) return;
 
-	const price = Number(matches[1]);
-	if (Number.isNaN(price)) return;
-
-	console.log("Manually fetched from Yahoo Finance");
-	setPrice(price);
+	await browser.alarms.clear(ALARM_NAME);
+	browser.alarms.create(ALARM_NAME, {
+		delayInMinutes: periodInMinutes,
+		periodInMinutes,
+	});
 };
 
-const connectToYahoo = () => {
-	const socket = new WebSocket("wss://streamer.finance.yahoo.com");
-
-	socket.onopen = () => {
-		console.log("Connected to Yahoo Finance");
-		socket.send(JSON.stringify({ subscribe: ["GME"] }));
-	};
-
-	socket.onmessage = event => {
-		const raw = Uint8Array.from(atob(event.data), c => c.charCodeAt(0));
-		const pbf = new Pbf(raw);
-		const { id, price } = yaticker.read(pbf);
-		if (id != "GME") return;
-		setPrice(price);
-	};
-
-	socket.onclose = () => {
-		console.log("Disconnected from Yahoo Finance");
-		// makeLoading();
-		updateWithCurrentPrice();
-		setTimeout(() => {
-			connectToYahoo();
-		}, 5000);
-	};
+const setup = async () => {
+	await loadState();
+	const { settings } = await ensureSettings();
+	await scheduleAlarm(settings.intervalSeconds);
+	await refresh();
 };
 
-makeLoading();
+const applySettings = async () => {
+	const settings = await getSettings();
+	await scheduleAlarm(settings.intervalSeconds);
+	await refresh();
+};
 
-updateWithCurrentPrice();
+// Register listeners synchronously so that events can wake the service worker.
+browser.runtime.onInstalled.addListener(() => {
+	void setup();
+});
 
-connectToYahoo();
+browser.runtime.onStartup.addListener(() => {
+	void setup();
+});
+
+browser.alarms.onAlarm.addListener(alarm => {
+	if (alarm.name === ALARM_NAME) {
+		void refresh();
+	}
+});
+
+browser.storage.onChanged.addListener((changes, areaName) => {
+	if (areaName !== "sync") return;
+	if ("symbol" in changes || "intervalSeconds" in changes) {
+		void applySettings();
+	}
+});
+
+// Restores the badge after the service worker was suspended and makes sure an
+// alarm exists. It deliberately does not fetch: alarm/startup events do that.
+const bootstrap = async () => {
+	await loadState();
+	renderPrice();
+
+	const settings = await getSettings();
+	const alarm = await browser.alarms.get(ALARM_NAME);
+	if (alarm == null) {
+		await scheduleAlarm(settings.intervalSeconds);
+	}
+};
+
+void bootstrap();
