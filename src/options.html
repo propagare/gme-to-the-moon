@@ -1,22 +1,22 @@
 <!DOCTYPE html>
-<html lang="de">
+<html lang="en">
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
-		<title>GME to the moon – Einstellungen</title>
+		<title>GME to the moon – Settings</title>
 		<link rel="stylesheet" href="./options.css" />
 	</head>
 	<body>
 		<main class="card">
 			<h1>GME to the moon</h1>
 			<p class="intro">
-				Der Preis wird in festen Abständen als kleine JSON-Antwort von Yahoo
-				Finance abgerufen. Kürzere Intervalle bedeuten aktuellere Preise, aber
-				mehr Anfragen (z.&nbsp;B. an Pi-hole/DNS).
+				The price is fetched at a fixed interval as a small JSON response from Yahoo
+				Finance. Shorter intervals mean fresher prices, but more requests
+				(e.g. to Pi-hole/DNS).
 			</p>
 
 			<form id="settings-form" novalidate>
-				<label for="symbol">Ticker-Symbol (Ziel)</label>
+				<label for="symbol">Ticker symbol (target)</label>
 				<input
 					id="symbol"
 					name="symbol"
@@ -29,11 +29,11 @@
 					required
 				/>
 				<p class="hint">
-					1–20 Zeichen: A–Z, 0–9 sowie <code>.</code> <code>^</code>
-					<code>=</code> <code>-</code>. Standard: <code>GME</code>.
+					1–20 characters: A–Z, 0–9 as well as <code>.</code> <code>^</code>
+					<code>=</code> <code>-</code>. Default: <code>GME</code>.
 				</p>
 
-				<label for="interval">Abfrage-Intervall (Sekunden)</label>
+				<label for="interval">Polling interval (seconds)</label>
 				<input
 					id="interval"
 					name="interval"
@@ -45,22 +45,22 @@
 					required
 				/>
 				<p class="hint">
-					30 bis 3600 Sekunden. Standard: 60. Chrome plant Alarme erst ab
-					Version 120 im 30-Sekunden-Takt; ältere Versionen runden auf eine
-					Minute auf.
+					30 to 3600 seconds. Default: 60. Chrome only schedules alarms in
+					30-second steps from version 120; older versions round up to one
+					minute.
 				</p>
 
 				<div class="actions">
-					<button type="submit" class="primary">Speichern</button>
-					<button type="button" id="reset">Standardwerte</button>
+					<button type="submit" class="primary">Save</button>
+					<button type="button" id="reset">Reset to defaults</button>
 				</div>
 
 				<p id="status" class="status" role="status" aria-live="polite"></p>
 			</form>
 
 			<p class="note">
-				Änderungen werden sofort übernommen: Der Alarm wird neu geplant und der
-				Preis direkt neu abgerufen.
+				Changes apply immediately: the alarm is rescheduled and the price is
+				fetched right away.
 			</p>
 		</main>
 

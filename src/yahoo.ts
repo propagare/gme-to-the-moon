@@ -38,7 +38,7 @@ export const fetchQuote = async (symbol: string): Promise<Quote> => {
 
 	const response = await fetch(url, { cache: "no-store" });
 	if (!response.ok) {
-		throw new Error(`Yahoo Finance antwortete mit HTTP ${response.status}.`);
+		throw new Error(`Yahoo Finance responded with HTTP ${response.status}.`);
 	}
 
 	const data = (await response.json()) as YahooChartResponse;
@@ -46,13 +46,13 @@ export const fetchQuote = async (symbol: string): Promise<Quote> => {
 
 	if (chart?.error) {
 		throw new Error(
-			chart.error.description ?? "Yahoo Finance meldete einen Fehler."
+			chart.error.description ?? "Yahoo Finance reported an error."
 		);
 	}
 
 	const result = chart?.result?.[0];
 	if (result == null) {
-		throw new Error("Yahoo Finance lieferte keine Kursdaten.");
+		throw new Error("Yahoo Finance returned no price data.");
 	}
 
 	const metaPrice = result.meta?.regularMarketPrice;
@@ -78,5 +78,5 @@ export const fetchQuote = async (symbol: string): Promise<Quote> => {
 		}
 	}
 
-	throw new Error("In der Yahoo-Antwort war kein gültiger Preis enthalten.");
+	throw new Error("The Yahoo response contained no valid price.");
 };

@@ -99,7 +99,7 @@ export const validateSettings = (
 		return {
 			ok: false,
 			error:
-				"Bitte ein gültiges Ticker-Symbol eingeben (1–20 Zeichen: A–Z, 0–9, . ^ = -).",
+				"Please enter a valid ticker symbol (1–20 characters: A–Z, 0–9, . ^ = -).",
 		};
 	}
 
@@ -107,7 +107,7 @@ export const validateSettings = (
 	if (intervalSeconds == null) {
 		return {
 			ok: false,
-			error: `Bitte ein Abfrage-Intervall zwischen ${MIN_INTERVAL_SECONDS} und ${MAX_INTERVAL_SECONDS} Sekunden eingeben.`,
+			error: `Please enter a polling interval between ${MIN_INTERVAL_SECONDS} and ${MAX_INTERVAL_SECONDS} seconds.`,
 		};
 	}
 

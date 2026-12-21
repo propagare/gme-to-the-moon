@@ -114,7 +114,7 @@ const makeLoading = () => {
 	setText("...");
 	setColor(colors.blueGray600);
 	setIconUp(true);
-	setTitle("GME to the moon: Preis wird geladen …");
+	setTitle("GME to the moon: loading price …");
 };
 
 const formatNumber = (n: number) => {
@@ -247,8 +247,8 @@ const refresh = async (force = false): Promise<void> => {
 		const known =
 			lastPrice == null
 				? ""
-				: ` Letzter bekannter Preis: ${lastPrice.toFixed(2)} ${lastCurrency}.`;
-		setTitle(`${symbol}: Preis konnte nicht geladen werden.${known}`);
+				: ` Last known price: ${lastPrice.toFixed(2)} ${lastCurrency}.`;
+		setTitle(`${symbol}: could not load the price.${known}`);
 
 		try {
 			await browser.storage.local.set({

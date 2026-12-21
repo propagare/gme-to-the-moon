@@ -70,13 +70,13 @@ form.addEventListener("submit", async event => {
 		symbolInput.value = validation.settings.symbol;
 		intervalInput.value = String(validation.settings.intervalSeconds);
 		setStatus(
-			`Gespeichert: ${validation.settings.symbol} alle ${validation.settings.intervalSeconds} Sekunden. Der Preis wird sofort neu geladen.`,
+			`Saved: ${validation.settings.symbol} every ${validation.settings.intervalSeconds} seconds. The price is being reloaded now.`,
 			"success"
 		);
 	} catch (error) {
 		console.error("Could not save the settings", error);
 		setStatus(
-			"Die Einstellungen konnten nicht gespeichert werden. Bitte erneut versuchen.",
+			"Could not save the settings. Please try again.",
 			"error"
 		);
 	}
@@ -89,13 +89,13 @@ resetButton.addEventListener("click", async () => {
 	try {
 		await saveSettings(DEFAULT_SETTINGS);
 		setStatus(
-			`Standardwerte gespeichert: ${DEFAULT_SETTINGS.symbol} alle ${DEFAULT_SETTINGS.intervalSeconds} Sekunden.`,
+			`Defaults saved: ${DEFAULT_SETTINGS.symbol} every ${DEFAULT_SETTINGS.intervalSeconds} seconds.`,
 			"success"
 		);
 	} catch (error) {
 		console.error("Could not save the default settings", error);
 		setStatus(
-			"Die Standardwerte konnten nicht gespeichert werden. Bitte erneut versuchen.",
+			"Could not save the defaults. Please try again.",
 			"error"
 		);
 	}
@@ -103,5 +103,5 @@ resetButton.addEventListener("click", async () => {
 
 void fillForm().catch(error => {
 	console.error("Could not load the settings", error);
-	setStatus("Die Einstellungen konnten nicht geladen werden.", "error");
+	setStatus("Could not load the settings.", "error");
 });
